@@ -9,8 +9,7 @@ import '../models/weekly_summary_model.dart';
 class RoutineApiService {
   final AccountApiService _accountApi;
 
-  RoutineApiService({required AccountApiService accountApi})
-    : _accountApi = accountApi;
+  RoutineApiService({required this._accountApi});
 
   Future<List<RoutineTemplateModel>> getTemplates() async {
     final response = await _accountApi.getApiJson('/v1/routine-templates');
