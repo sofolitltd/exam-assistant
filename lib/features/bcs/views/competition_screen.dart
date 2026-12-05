@@ -19,25 +19,58 @@ import 'bcs_format.dart';
 
 /// Mode ৩: প্রতিযোগিতা. Full paper, real time limit. An answer locks once
 /// marked; skipping leaves it blank. Only the first attempt is ranked.
-class CompetitionScreen extends ConsumerWidget {
+class CompetitionScreen extends ConsumerStatefulWidget {
   final int number;
 
   const CompetitionScreen({required this.number, super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final edition = ref.watch(bcsEditionProvider(number));
-    final paper = ref.watch(bcsPaperProvider(number));
+  ConsumerState<CompetitionScreen> createState() => _CompetitionScreenHost();
+}
+
+class _CompetitionScreenHost extends ConsumerState<CompetitionScreen> {
+  // The edition and paper the attempt started with. Submitting refreshes the
+  // user's results, which reloads the edition provider; rebuilding from it
+  // would swap the exam for a spinner, dispose the attempt (so the result
+  // dialog and the move to the merit list never ran) and start a fresh
+  // attempt. Once loaded, the attempt keeps these.
+  BcsEdition? _edition;
+  BcsPaper? _paper;
+  // Keeps the attempt's state when the tree above it changes shape (the
+  // loading wrappers are dropped once the paper is cached).
+  final _bodyKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final edition = _edition;
+    final paper = _paper;
+    if (edition != null && paper != null) {
+      return _CompetitionBody(
+        key: _bodyKey,
+        number: widget.number,
+        edition: edition,
+        paper: paper,
+      );
+    }
+    final number = widget.number;
     return BcsAsync(
       title: bnOrdinal(number),
-      value: edition,
+      value: ref.watch(bcsEditionProvider(number)),
       onRetry: () => ref.invalidate(bcsPaperExamsProvider),
       builder: (edition) => BcsAsync(
         title: bnOrdinal(number),
-        value: paper,
+        value: ref.watch(bcsPaperProvider(number)),
         onRetry: () => ref.invalidate(bcsPaperProvider(number)),
-        builder: (paper) =>
-            _CompetitionBody(number: number, edition: edition, paper: paper),
+        builder: (paper) {
+          _edition = edition;
+          _paper = paper;
+          return _CompetitionBody(
+            key: _bodyKey,
+            number: number,
+            edition: edition,
+            paper: paper,
+          );
+        },
       ),
     );
   }
@@ -50,6 +83,7 @@ class _CompetitionBody extends ConsumerStatefulWidget {
 
   const _CompetitionBody({
     required this.number,
+    super.key,
     required this.edition,
     required this.paper,
   });
