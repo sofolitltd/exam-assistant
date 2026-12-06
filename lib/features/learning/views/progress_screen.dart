@@ -9,9 +9,11 @@ import '../../bcs/views/bcs_format.dart';
 import '../../dashboard/controllers/stats_controller.dart';
 import '../../dashboard/views/profile_view.dart';
 import '../controllers/learning_providers.dart';
+import '../data/attempt_analysis.dart';
 import '../data/learning_models.dart';
 import '../data/practice_models.dart';
 import '../widgets/accuracy_chart.dart';
+import '../widgets/exam_totals_card.dart';
 
 enum _Range { week, month, all }
 
@@ -175,8 +177,42 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                       selected: sel,
                       onSelect: (i) => setState(() => _selected = i),
                     ),
+                    if (sel != null &&
+                        int.tryParse(results[sel].id) != null) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () => context.push(
+                            analysisPath(
+                              exam: true,
+                              id: int.parse(results[sel].id),
+                            ),
+                          ),
+                          child: Text(
+                            'এই পরীক্ষার বিশ্লেষণ দেখো →',
+                            style: dsText(
+                              13,
+                              weight: FontWeight.w600,
+                              color: AppColors.brand,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
+              ),
+            if (_tab != _Tab.practice && results.isNotEmpty)
+              ExamTotalsCard(
+                results: results,
+                title: '$rangeLabel প্রতিযোগিতার হিসাব',
+              ),
+            if (_tab != _Tab.practice && results.isNotEmpty)
+              InfoTile(
+                title: 'প্রতিটি পরীক্ষার ফল',
+                subtitle: 'কোথায় ভুল, কোথায় নেগেটিভ কাটল',
+                onTap: () => context.push('/profile/results'),
               ),
             if (_tab == _Tab.practice)
               DsSegmented<_Range>(
@@ -403,49 +439,53 @@ class _SessionList extends StatelessWidget {
       children: [
         const Padding(
           padding: EdgeInsets.only(top: 2),
-          child: SectionLabel('আগের অনুশীলন'),
+          child: SectionLabel('আগের অনুশীলন', trailing: 'ট্যাপ করলে বিশ্লেষণ'),
         ),
         DsCard(
           padding: EdgeInsets.zero,
           child: Column(
             children: [
               for (final s in sessions)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
-                  ),
-                  decoration: const BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: AppColors.lineSoft),
+                InkWell(
+                  onTap: () =>
+                      context.push(analysisPath(exam: false, id: s.sessionId)),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.label.isEmpty ? _source(s.source) : s.label,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: dsText(14, weight: FontWeight.w600),
-                            ),
-                            Text(
-                              '${bnDayMonthShort(s.lastAnswerAt)} · ${_source(s.source)} · '
-                              '${bn(s.answered)} প্রশ্ন · ভুল ${bn(s.answered - s.correct)}',
-                              style: dsText(12, color: AppColors.muted),
-                            ),
-                          ],
+                    decoration: const BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: AppColors.lineSoft),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.label.isEmpty ? _source(s.source) : s.label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: dsText(14, weight: FontWeight.w600),
+                              ),
+                              Text(
+                                '${bnDayMonthShort(s.lastAnswerAt)} · ${_source(s.source)} · '
+                                '${bn(s.answered)} প্রশ্ন · ভুল ${bn(s.answered - s.correct)}',
+                                style: dsText(12, color: AppColors.muted),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${bn((s.correct * 100 / (s.answered == 0 ? 1 : s.answered)).round())}%',
-                        style: dsText(15, weight: FontWeight.w700),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Text(
+                          '${bn((s.correct * 100 / (s.answered == 0 ? 1 : s.answered)).round())}%',
+                          style: dsText(15, weight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],

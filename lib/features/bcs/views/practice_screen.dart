@@ -9,6 +9,7 @@ import '../../../core/utils/bangla_digits.dart';
 import '../../../core/widgets/ds.dart';
 import '../../exam/services/question_tts_service.dart';
 import '../../learning/controllers/learning_providers.dart';
+import '../../learning/data/attempt_analysis.dart';
 import '../../learning/data/practice_models.dart';
 import '../../learning/data/practice_recorder.dart';
 import '../data/bcs_models.dart';
@@ -115,7 +116,8 @@ class _PracticeScreenState extends ConsumerState<PracticeRunScreen> {
   void initState() {
     super.initState();
     _tts = ref.read(questionTtsServiceProvider);
-    _recorder = ref.read(practiceRecorderFactoryProvider)(widget.target);
+    _recorder = ref.read(practiceRecorderFactoryProvider)(widget.target)
+      ..totalQuestions = widget.questions.length;
   }
 
   @override
@@ -349,8 +351,7 @@ class _PracticeScreenState extends ConsumerState<PracticeRunScreen> {
           wrong: wrong,
           skipped: skipped,
           saved: saved,
-          // Retrying mistakes already returns to the mistakes list.
-          offerMistakes: widget.target.source != 'mistakes',
+          canAnalyse: saved && _recorder.sessionId != null,
         ),
       );
       if (!mounted) return;
@@ -360,8 +361,10 @@ class _PracticeScreenState extends ConsumerState<PracticeRunScreen> {
         continue;
       }
       _refresh(_container);
-      if (action == 'mistakes') {
-        context.pushReplacement('/practice/mistakes?mode=practice');
+      if (action == 'analysis') {
+        context.pushReplacement(
+          analysisPath(exam: false, id: _recorder.sessionId!),
+        );
       } else {
         context.pop();
       }
@@ -555,14 +558,14 @@ class _FinishDialog extends StatelessWidget {
   final int wrong;
   final int skipped;
   final bool saved;
-  final bool offerMistakes;
+  final bool canAnalyse;
 
   const _FinishDialog({
     required this.right,
     required this.wrong,
     required this.skipped,
     required this.saved,
-    required this.offerMistakes,
+    required this.canAnalyse,
   });
 
   @override
@@ -627,10 +630,10 @@ class _FinishDialog extends StatelessWidget {
             onPressed: () => Navigator.pop(context, 'retry'),
             child: const Text('আবার চেষ্টা'),
           )
-        else if (wrong > 0 && offerMistakes)
+        else if (canAnalyse)
           TextButton(
-            onPressed: () => Navigator.pop(context, 'mistakes'),
-            child: const Text('ভুলগুলো দেখো'),
+            onPressed: () => Navigator.pop(context, 'analysis'),
+            child: const Text('বিশ্লেষণ দেখো'),
           ),
         TextButton(
           onPressed: () => Navigator.pop(context, 'done'),

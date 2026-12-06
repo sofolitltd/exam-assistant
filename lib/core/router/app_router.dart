@@ -14,6 +14,7 @@ import '../../features/bcs/views/schedule_screen.dart';
 import '../../features/bcs/views/subject_pyq_screen.dart';
 import '../../features/bcs/views/syllabus_screen.dart';
 import '../../features/learning/views/practice_hub_screen.dart';
+import '../../features/learning/views/attempt_analysis_screen.dart';
 import '../../features/auth/views/edit_profile_screen.dart';
 import '../../features/auth/views/login_screen.dart';
 import '../../features/auth/views/signup_screen.dart';
@@ -332,6 +333,17 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/strategy',
       builder: (context, state) => const StrategyScreen(),
+    ),
+    GoRoute(
+      path: '/analysis/:kind/:id',
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        final kind = state.pathParameters['kind'];
+        if (id == null || (kind != 'exam' && kind != 'practice')) {
+          return const AuthGate();
+        }
+        return AttemptAnalysisScreen(exam: kind == 'exam', id: id);
+      },
     ),
     GoRoute(
       path: '/study-first',

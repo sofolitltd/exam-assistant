@@ -8,6 +8,7 @@ import '../../../core/widgets/responsive_wrapper.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../dashboard/controllers/stats_controller.dart';
 import '../../learning/controllers/learning_providers.dart';
+import '../../learning/data/attempt_analysis.dart';
 import '../../learning/data/learning_models.dart';
 import '../../learning/widgets/review_question_card.dart';
 import '../controllers/exam_controller.dart';
@@ -182,6 +183,18 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
                     secondsTaken:
                         exam.durationSeconds - quizState.remainingSeconds,
                   ),
+                  if (_submission!.resultId != null) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () => context.push(
+                        analysisPath(exam: true, id: _submission!.resultId!),
+                      ),
+                      icon: const Icon(Icons.insights),
+                      label: const Text(
+                        'বিস্তারিত বিশ্লেষণ: বিষয়, ভুল আর নেগেটিভ মার্কিং',
+                      ),
+                    ),
+                  ],
                   if (_submission!.rank != null) ...[
                     const SizedBox(height: 14),
                     _RankCard(

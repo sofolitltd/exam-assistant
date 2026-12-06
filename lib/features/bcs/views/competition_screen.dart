@@ -11,6 +11,7 @@ import '../../../core/utils/bangla_digits.dart';
 import '../../../core/widgets/ds.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../learning/controllers/learning_providers.dart';
+import '../../learning/data/attempt_analysis.dart';
 import '../data/bcs_api.dart';
 import '../data/bcs_models.dart';
 import '../data/bcs_sample_data.dart';
@@ -191,6 +192,7 @@ class _CompetitionScreenState extends ConsumerState<_CompetitionBody> {
     var wrong = _answers.length - right;
     var score = right - wrong * _negative;
     var saveFailed = false;
+    int? resultId;
 
     // A real paper is graded and stored by the API, so the first attempt
     // reaches the merit list and wrong answers show up in "আমার ভুল".
@@ -214,6 +216,7 @@ class _CompetitionScreenState extends ConsumerState<_CompetitionBody> {
         score = (result['score'] as num? ?? score).toDouble();
         right = (result['correctCount'] as num? ?? right).toInt();
         wrong = (result['wrongCount'] as num? ?? wrong).toInt();
+        resultId = (result['resultId'] as num?)?.toInt();
         ref.invalidate(bcsMyResultsProvider);
         ref.invalidate(bcsMistakeIdsProvider(examId));
         if (mounted) {
@@ -227,7 +230,7 @@ class _CompetitionScreenState extends ConsumerState<_CompetitionBody> {
     }
 
     if (!mounted) return;
-    await showDialog<void>(
+    final action = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
@@ -246,15 +249,22 @@ class _CompetitionScreenState extends ConsumerState<_CompetitionBody> {
           style: dsText(14, height: 1.6),
         ),
         actions: [
+          if (resultId != null)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'analysis'),
+              child: const Text('বিশ্লেষণ দেখো'),
+            ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () => Navigator.pop(ctx, 'merit'),
             child: const Text('মেধাতালিকা দেখো'),
           ),
         ],
       ),
     );
     if (!mounted) return;
-    if (examId != null) {
+    if (action == 'analysis' && resultId != null) {
+      context.pushReplacement(analysisPath(exam: true, id: resultId));
+    } else if (examId != null) {
       context.pushReplacement(
         '/exam/${Uri.encodeComponent(examId)}/leaderboard'
         '?title=${Uri.encodeComponent(editionName(widget.number))}',

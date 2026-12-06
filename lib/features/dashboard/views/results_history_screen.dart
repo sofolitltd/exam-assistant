@@ -9,6 +9,8 @@ import '../../auth/controllers/auth_controller.dart';
 import '../../bcs/views/bcs_format.dart';
 import '../../exam/data/models/exam_result_model.dart';
 import '../../exam/data/services/exam_api_service.dart';
+import '../../learning/data/attempt_analysis.dart';
+import '../../learning/widgets/exam_totals_card.dart';
 import '../controllers/stats_controller.dart';
 
 /// exam id → title, for naming rows in the history.
@@ -72,6 +74,8 @@ class ResultsHistoryScreen extends ConsumerWidget {
             child: DsPage(
               gap: 10,
               children: [
+                ExamTotalsCard(results: list),
+                const SectionLabel('প্রতিটি পরীক্ষা · ট্যাপ করলে বিশ্লেষণ'),
                 for (final r in list)
                   _ResultRow(result: r, title: titles[r.examId]),
               ],
@@ -93,10 +97,14 @@ class _ResultRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final pct = result.percentage.round();
     final name = title ?? result.examId;
+    final id = int.tryParse(result.id);
+    final lost = result.correctCount - result.score;
     return DsCard(
       onTap: () => context.push(
-        '/exam/${Uri.encodeComponent(result.examId)}/leaderboard'
-        '?title=${Uri.encodeComponent(name)}',
+        id != null
+            ? analysisPath(exam: true, id: id)
+            : '/exam/${Uri.encodeComponent(result.examId)}/leaderboard'
+                  '?title=${Uri.encodeComponent(name)}',
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
@@ -118,6 +126,15 @@ class _ResultRow extends StatelessWidget {
                   'ফাঁকা ${bn(result.skippedCount)}',
                   style: dsText(12, color: AppColors.muted),
                 ),
+                if (lost > 0)
+                  Text(
+                    'নেগেটিভে −${bnScore(lost)}',
+                    style: dsText(
+                      12,
+                      weight: FontWeight.w600,
+                      color: AppColors.danger,
+                    ),
+                  ),
               ],
             ),
           ),

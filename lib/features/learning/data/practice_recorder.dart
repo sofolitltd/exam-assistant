@@ -15,6 +15,13 @@ class PracticeRecorder extends ChangeNotifier {
   final PracticeTarget target;
 
   int? _sessionId;
+
+  /// How many questions the sitting offers, so its analysis can count the
+  /// ones left blank.
+  int? totalQuestions;
+
+  /// The server session, once the first answer is saved.
+  int? get sessionId => _sessionId;
   final List<Map<String, dynamic>> _pending = [];
   Future<bool>? _inFlight;
   bool _failed = false;
@@ -48,6 +55,7 @@ class PracticeRecorder extends ChangeNotifier {
           sessionId: _sessionId,
           target: target,
           answers: batch,
+          totalQuestions: totalQuestions,
         );
         _sessionId = result.sessionId;
         _pending.removeRange(0, batch.length);

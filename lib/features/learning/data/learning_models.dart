@@ -31,6 +31,7 @@ class ExamRankInfo {
 
 /// The server-graded outcome of a submitted exam.
 class ExamSubmission {
+  final int? resultId;
   final double score;
   final int totalQuestions;
   final int correctCount;
@@ -41,6 +42,7 @@ class ExamSubmission {
   final ExamRankInfo? rank;
 
   const ExamSubmission({
+    this.resultId,
     required this.score,
     required this.totalQuestions,
     required this.correctCount,
@@ -52,6 +54,7 @@ class ExamSubmission {
   });
 
   factory ExamSubmission.fromJson(Map<String, dynamic> json) => ExamSubmission(
+    resultId: (json['resultId'] as num?)?.toInt(),
     score: (json['score'] as num).toDouble(),
     totalQuestions: (json['totalQuestions'] as num).toInt(),
     correctCount: (json['correctCount'] as num).toInt(),

@@ -49,6 +49,7 @@ class LearningApiService {
     required int? sessionId,
     required PracticeTarget target,
     required List<Map<String, dynamic>> answers,
+    int? totalQuestions,
   }) async {
     final json = await _api.postApiJson('/v1/practice/answers', {
       if (sessionId != null)
@@ -59,6 +60,7 @@ class LearningApiService {
         'label': target.label,
       },
       'answers': answers,
+      'totalQuestions': ?totalQuestions,
     });
     final m = json as Map;
     return (
