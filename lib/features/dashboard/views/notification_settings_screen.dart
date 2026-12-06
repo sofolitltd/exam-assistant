@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ds.dart';
 import '../../routine/controllers/routine_controller.dart';
+import '../../vocab/data/vocab_models.dart';
 
-/// নোটিফিকেশন: which of the three routine reminders are on.
+/// নোটিফিকেশন: which of the three routine reminders are on, and the way
+/// to the শব্দভান্ডার reminder (set on its own settings page).
 class NotificationSettingsScreen extends ConsumerWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -37,6 +40,9 @@ class NotificationSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs =
         ref.watch(reminderPrefsProvider).value ?? const ReminderPrefs();
+    final vocab =
+        ref.watch(vocabReminderPrefsProvider).value ??
+        const VocabReminderPrefs();
 
     Widget row(String title, String subtitle, bool value, ReminderPrefs next) {
       return Padding(
@@ -93,6 +99,31 @@ class NotificationSettingsScreen extends ConsumerWidget {
                 prefs.copyWith(weekly: !prefs.weekly),
               ),
             ],
+          ),
+          DsCard(
+            onTap: () => context.push('/vocab/settings'),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'শব্দভান্ডারের রিমাইন্ডার',
+                        style: dsText(15, weight: FontWeight.w600),
+                      ),
+                      Text(
+                        vocab.enabled
+                            ? 'রোজ ${vocabClockLabel(vocab.hour, vocab.minute)}'
+                            : 'বন্ধ',
+                        style: dsText(12, color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: AppColors.subtle),
+              ],
+            ),
           ),
         ],
       ),

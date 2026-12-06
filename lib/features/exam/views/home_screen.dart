@@ -14,6 +14,7 @@ import '../../bcs/views/bcs_format.dart';
 import '../../notices/views/notices_screen.dart';
 import '../../goals/views/goal_chip.dart';
 import '../../learning/widgets/today_practice_card.dart';
+import '../../vocab/widgets/vocab_today_card.dart';
 import '../data/home_categories.dart';
 
 /// Hidden for now (user's choice, 2026-11-21): the "আজ" card runs on
@@ -53,6 +54,8 @@ class HomeScreen extends ConsumerWidget {
                 children: [
                   const GoalChip(),
                   const TodayPracticeCard(),
+                  const SizedBox(height: 8),
+                  const VocabTodayCard(),
                   const SizedBox(height: 16),
                   if (showTodaySection) ...[
                     const SectionLabel('আজ'),

@@ -10,6 +10,7 @@ import '../../bcs/views/bcs_format.dart';
 import '../../exam/views/home_screen.dart';
 import '../../goals/views/goal_chip.dart';
 import '../widgets/today_practice_card.dart';
+import '../../vocab/widgets/vocab_today_card.dart';
 
 /// অনুশীলন tab: one main task (mistakes to clear) and every practice tool.
 class PracticeHubScreen extends ConsumerWidget {
@@ -50,6 +51,7 @@ class PracticeHubScreen extends ConsumerWidget {
                   const GoalChip(),
                   const SectionLabel('আজ'),
                   const TodayPracticeCard(),
+                  const VocabTodayCard(),
                   DsCard(
                     onTap: () => context.push('/study-first'),
                     child: Row(

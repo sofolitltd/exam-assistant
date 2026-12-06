@@ -107,3 +107,67 @@ final reminderPrefsProvider =
     AsyncNotifierProvider<ReminderPrefsNotifier, ReminderPrefs>(
       ReminderPrefsNotifier.new,
     );
+
+/// শব্দভান্ডারের daily reminder: on by default, at 9 pm. Stored on the
+/// device because the notifications are scheduled on the device.
+class VocabReminderPrefs {
+  final bool enabled;
+  final int hour;
+  final int minute;
+
+  const VocabReminderPrefs({
+    this.enabled = true,
+    this.hour = 21,
+    this.minute = 0,
+  });
+
+  VocabReminderPrefs copyWith({bool? enabled, int? hour, int? minute}) =>
+      VocabReminderPrefs(
+        enabled: enabled ?? this.enabled,
+        hour: hour ?? this.hour,
+        minute: minute ?? this.minute,
+      );
+
+  static const _key = 'exam_assistant_vocab_reminder';
+
+  /// Stored as "1|21|0".
+  static Future<VocabReminderPrefs> load() async {
+    final parts = (await _read(_key))?.split('|');
+    if (parts == null || parts.length != 3) return const VocabReminderPrefs();
+    final hour = int.tryParse(parts[1]);
+    final minute = int.tryParse(parts[2]);
+    if (hour == null || minute == null || hour < 0 || hour > 23) {
+      return const VocabReminderPrefs();
+    }
+    return VocabReminderPrefs(
+      enabled: parts[0] == '1',
+      hour: hour,
+      minute: minute.clamp(0, 59),
+    );
+  }
+
+  Future<void> save() => _write(_key, '${enabled ? 1 : 0}|$hour|$minute');
+
+  static const _askedKey = 'exam_assistant_vocab_permission_asked';
+
+  /// The app asks for notification permission once, at the end of the first
+  /// session ("কাল মনে করিয়ে দেব"), not at launch.
+  static Future<bool> permissionAsked() async => await _read(_askedKey) == '1';
+
+  static Future<void> markPermissionAsked() => _write(_askedKey, '1');
+}
+
+class VocabReminderPrefsNotifier extends AsyncNotifier<VocabReminderPrefs> {
+  @override
+  Future<VocabReminderPrefs> build() => VocabReminderPrefs.load();
+
+  Future<void> set(VocabReminderPrefs prefs) async {
+    state = AsyncData(prefs);
+    await prefs.save();
+  }
+}
+
+final vocabReminderPrefsProvider =
+    AsyncNotifierProvider<VocabReminderPrefsNotifier, VocabReminderPrefs>(
+      VocabReminderPrefsNotifier.new,
+    );

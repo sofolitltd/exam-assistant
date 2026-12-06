@@ -33,6 +33,8 @@ import '../../features/learning/views/listen_screen.dart';
 import '../../features/learning/views/mistakes_practice_screen.dart';
 import '../../features/learning/views/progress_screen.dart';
 import '../../features/learning/views/review_screen.dart';
+import '../../features/vocab/views/vocab_session_screen.dart';
+import '../../features/vocab/views/vocab_settings_screen.dart';
 import '../../features/learning/views/strategy_screen.dart';
 import '../../features/learning/views/study_first_screen.dart';
 import '../../features/routine/views/routine_builder_screen.dart';
@@ -325,6 +327,15 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/practice/review',
       builder: (context, state) => const ReviewScreen(),
+    ),
+    GoRoute(
+      path: '/vocab',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const VocabSessionScreen(),
+    ),
+    GoRoute(
+      path: '/vocab/settings',
+      builder: (context, state) => const VocabSettingsScreen(),
     ),
     GoRoute(
       path: '/study-plan',
