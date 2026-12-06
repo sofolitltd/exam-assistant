@@ -176,15 +176,7 @@ class VocabCard {
       confusables.isNotEmpty ||
       bcsTrap.isNotEmpty;
 
-  String get deckLabel => switch (deck) {
-    'en-word' => 'English শব্দ',
-    'one-word' => 'One-word substitution',
-    'idiom' => 'Idioms & Phrases',
-    'bn-word' => 'বাংলা শব্দ',
-    'bn-idiom' => 'বাংলা বাগধারা',
-    'bn-group' => 'বাংলা সমার্থক গুচ্ছ',
-    _ => deck,
-  };
+  String get deckLabel => vocabDeckLabel(deck);
 
   factory VocabCard.fromJson(dynamic json) {
     final m = Map<String, dynamic>.from(json as Map);
@@ -218,6 +210,56 @@ class VocabCard {
       stubborn: m['stubborn'] as bool? ?? false,
       ownMnemonic: s('ownMnemonic'),
       quiz: VocabQuiz.fromJson(m['quiz'] ?? const {}),
+    );
+  }
+}
+
+/// The decks in the order the library lists them (the server's order).
+const vocabDeckOrder = [
+  'en-word',
+  'one-word',
+  'idiom',
+  'bn-word',
+  'bn-idiom',
+  'bn-group',
+];
+
+String vocabDeckLabel(String deck) => switch (deck) {
+  'en-word' => 'English শব্দ',
+  'one-word' => 'One-word substitution',
+  'idiom' => 'Idioms & Phrases',
+  'bn-word' => 'বাংলা শব্দ',
+  'bn-idiom' => 'বাংলা বাগধারা',
+  'bn-group' => 'বাংলা সমার্থক গুচ্ছ',
+  _ => deck,
+};
+
+/// Where the learner stands with a word.
+enum VocabWordState { fresh, learning, mastered }
+
+/// A word in the library: its card (without a quiz) and the learner's
+/// state. Reading it changes nothing on the server.
+class VocabWord {
+  final VocabCard card;
+  final VocabWordState state;
+  final DateTime? dueAt;
+
+  const VocabWord({required this.card, required this.state, this.dueAt});
+
+  /// A learning word whose review day has come.
+  bool isDue(DateTime now) =>
+      state == VocabWordState.learning && dueAt != null && !dueAt!.isAfter(now);
+
+  factory VocabWord.fromJson(dynamic json) {
+    final m = Map<String, dynamic>.from(json as Map);
+    return VocabWord(
+      card: VocabCard.fromJson(m),
+      state: switch (m['state']) {
+        'mastered' => VocabWordState.mastered,
+        'learning' => VocabWordState.learning,
+        _ => VocabWordState.fresh,
+      },
+      dueAt: DateTime.tryParse(m['dueAt'] as String? ?? '')?.toLocal(),
     );
   }
 }

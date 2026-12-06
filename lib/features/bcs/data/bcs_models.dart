@@ -257,11 +257,16 @@ class PaperQuestion {
   final String subjectId;
   final String topicId;
 
+  /// The question's syllabus node's place among its siblings, so topics
+  /// can be listed in syllabus order.
+  final int nodeOrder;
+
   const PaperQuestion(
     this.question, {
     this.appearedIn = const [],
     this.subjectId = '',
     this.topicId = '',
+    this.nodeOrder = 0,
   });
 }
 
@@ -337,6 +342,15 @@ class PyqTopic {
   final int syllabusId;
   final String name;
 
+  /// The syllabus part (section) the topic sits in, e.g. ব্যাকরণ or
+  /// সাহিত্য. Empty when the topic has no part.
+  final String part;
+
+  /// Where the part comes in the subject, and the topic in its part, in
+  /// syllabus order.
+  final int partOrder;
+  final int order;
+
   /// Newest edition first.
   final List<PyqItem> items;
 
@@ -345,6 +359,9 @@ class PyqTopic {
     required this.syllabusId,
     required this.name,
     required this.items,
+    this.part = '',
+    this.partOrder = 0,
+    this.order = 0,
   });
 
   int get questions => items.length;
@@ -352,6 +369,21 @@ class PyqTopic {
   /// Distinct editions, newest first.
   List<int> get editions =>
       ({for (final i in items) i.edition}.toList()..sort((a, b) => b - a));
+
+  /// Questions per edition.
+  Map<int, int> get perEdition {
+    final counts = <int, int>{};
+    for (final i in items) {
+      counts[i.edition] = (counts[i.edition] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  /// Questions from the editions in [editions].
+  int countIn(Iterable<int> editions) {
+    final set = editions.toSet();
+    return items.where((i) => set.contains(i.edition)).length;
+  }
 
   /// Only the questions from [editions]; null when none are left.
   PyqTopic? only(Set<int> editions) {
@@ -362,6 +394,9 @@ class PyqTopic {
       syllabusId: syllabusId,
       name: name,
       items: kept,
+      part: part,
+      partOrder: partOrder,
+      order: order,
     );
   }
 }
@@ -374,6 +409,27 @@ class PyqSubject {
   const PyqSubject({required this.label, required this.topics});
 
   int get questions => topics.fold(0, (sum, t) => sum + t.questions);
+
+  /// The subject's parts in syllabus order (empty names left out).
+  List<String> get parts {
+    final order = <String, int>{
+      for (final t in topics)
+        if (t.part.isNotEmpty) t.part: t.partOrder,
+    };
+    return order.keys.toList()..sort((a, b) => order[a]!.compareTo(order[b]!));
+  }
+}
+
+/// Splits [editions] into runs of [size], counted back from the newest so
+/// the latest run is always full. Oldest run first; each run oldest first.
+List<List<int>> pyqChunks(List<int> editions, {int size = 4}) {
+  final sorted = editions.toList()..sort();
+  final chunks = <List<int>>[];
+  for (var end = sorted.length; end > 0; end -= size) {
+    final start = end - size < 0 ? 0 : end - size;
+    chunks.insert(0, sorted.sublist(start, end));
+  }
+  return chunks;
 }
 
 /// Subject-wise past questions across every published paper.

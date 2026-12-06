@@ -13,9 +13,16 @@ final vocabSummaryProvider = FutureProvider.autoDispose<VocabSummary>((ref) {
   return ref.read(vocabApiServiceProvider).getSummary();
 });
 
-/// Built once per visit to the session screen.
-final vocabSessionProvider = FutureProvider.autoDispose<VocabSession>((ref) {
-  return ref.read(vocabApiServiceProvider).getSession();
+/// Built once per visit to the session screen. The key is a deck, or ''
+/// for the daily session across every deck.
+final vocabSessionProvider = FutureProvider.autoDispose
+    .family<VocabSession, String>((ref, deck) {
+      return ref.read(vocabApiServiceProvider).getSession(deck: deck);
+    });
+
+/// The library: every published word with the learner's state.
+final vocabWordsProvider = FutureProvider.autoDispose<List<VocabWord>>((ref) {
+  return ref.read(vocabApiServiceProvider).getWords();
 });
 
 final vocabNotificationServiceProvider = Provider<VocabNotificationService>(

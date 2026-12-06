@@ -11,6 +11,7 @@ import '../../features/bcs/views/merit_screen.dart';
 import '../../features/bcs/views/practice_screen.dart';
 import '../../features/bcs/views/read_listen_screen.dart';
 import '../../features/bcs/views/schedule_screen.dart';
+import '../../features/bcs/views/pyq_chart_screen.dart';
 import '../../features/bcs/views/subject_pyq_screen.dart';
 import '../../features/bcs/views/syllabus_screen.dart';
 import '../../features/learning/views/practice_hub_screen.dart';
@@ -33,6 +34,7 @@ import '../../features/learning/views/listen_screen.dart';
 import '../../features/learning/views/mistakes_practice_screen.dart';
 import '../../features/learning/views/progress_screen.dart';
 import '../../features/learning/views/review_screen.dart';
+import '../../features/vocab/views/vocab_library_screen.dart';
 import '../../features/vocab/views/vocab_session_screen.dart';
 import '../../features/vocab/views/vocab_settings_screen.dart';
 import '../../features/learning/views/strategy_screen.dart';
@@ -143,6 +145,13 @@ final GoRouter appRouter = GoRouter(
                       filter: parsePyqFilter(q['bcs']),
                     );
                   },
+                ),
+                GoRoute(
+                  path: 'chart',
+                  builder: (context, state) => PyqChartScreen(
+                    subject: state.uri.queryParameters['name'] ?? '',
+                    initialPart: state.uri.queryParameters['part'] ?? '',
+                  ),
                 ),
               ],
             ),
@@ -331,7 +340,25 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/vocab',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const VocabSessionScreen(),
+      builder: (context, state) =>
+          VocabSessionScreen(deck: state.uri.queryParameters['deck'] ?? ''),
+    ),
+    GoRoute(
+      path: '/vocab/words',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => VocabLibraryScreen(
+        initialDeck: state.uri.queryParameters['deck'] ?? '',
+      ),
+      routes: [
+        GoRoute(
+          path: ':wordID',
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (context, state) => VocabWordScreen(
+            wordId: state.pathParameters['wordID'] ?? '',
+            deck: state.uri.queryParameters['deck'] ?? '',
+          ),
+        ),
+      ],
     ),
     GoRoute(
       path: '/vocab/settings',

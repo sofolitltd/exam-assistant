@@ -52,7 +52,8 @@ class _Card extends StatelessWidget {
       if (s.mastered > 0) 'আয়ত্তে ${bn(s.mastered)}টি',
     ].join(' · ');
     return DsCard(
-      onTap: hasWork ? () => context.push('/vocab') : null,
+      // With nothing left today, the card opens the library instead.
+      onTap: () => context.push(hasWork ? '/vocab' : '/vocab/words'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -96,6 +97,39 @@ class _Card extends StatelessWidget {
             const SizedBox(height: 12),
             VocabWeekRow(summary: s),
           ],
+          const SizedBox(height: 10),
+          const Divider(height: 1, color: AppColors.lineSoft),
+          InkWell(
+            onTap: () => context.push('/vocab/words'),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                children: [
+                  const Icon(
+                    LucideIcons.libraryBig,
+                    size: 16,
+                    color: AppColors.brand,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'সব শব্দ: নিজে বেছে পড়ো, Idioms, বাংলা…',
+                      style: dsText(
+                        13,
+                        weight: FontWeight.w600,
+                        color: AppColors.brand,
+                      ),
+                    ),
+                  ),
+                  const Icon(
+                    LucideIcons.chevronRight,
+                    size: 16,
+                    color: AppColors.brand,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

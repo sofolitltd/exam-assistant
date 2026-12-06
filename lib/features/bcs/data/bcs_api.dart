@@ -271,6 +271,9 @@ final bcsPaperProvider = FutureProvider.family<BcsPaper, int>((
         appearedIn: [number],
         subjectId: subjectId,
         topicId: topicId,
+        nodeOrder: q.taxonomyNodeId == null
+            ? 0
+            : nodes[q.taxonomyNodeId]?.sortOrder ?? 0,
       ),
     );
   }
@@ -325,7 +328,7 @@ final bcsMistakeIdsProvider = FutureProvider.autoDispose
 
 /// Subject-wise past questions: every published paper's questions grouped
 /// by syllabus subject, then by topic. A topic's editions are the papers it
-/// appeared in; topics that appeared in more papers come first.
+/// appeared in; topics with more questions come first.
 final bcsPyqIndexProvider = FutureProvider<PyqIndex>((ref) async {
   final ready = await ref.watch(bcsPapersReadyProvider.future);
   final papers = await Future.wait([
@@ -336,6 +339,10 @@ final bcsPyqIndexProvider = FutureProvider<PyqIndex>((ref) async {
   final topics = <String, Map<int, _TopicAcc>>{};
   for (final paper in papers) {
     final labels = {for (final s in paper.subjects) s.id: s.label};
+    final parts = {
+      for (final s in paper.subjects)
+        for (final (i, (id, label, _)) in s.topics.indexed) id: (label, i),
+    };
     for (var i = 0; i < paper.subjects.length; i++) {
       subjectOrder.putIfAbsent(paper.subjects[i].label, () => i);
     }
@@ -347,7 +354,14 @@ final bcsPyqIndexProvider = FutureProvider<PyqIndex>((ref) async {
           .putIfAbsent(subject, () => {})
           .putIfAbsent(
             nodeId,
-            () => _TopicAcc(nodeId, paper.syllabusId!, q.question.subject),
+            () => _TopicAcc(
+              nodeId,
+              paper.syllabusId!,
+              q.question.subject,
+              part: parts[q.topicId]?.$1 ?? '',
+              partOrder: parts[q.topicId]?.$2 ?? 1 << 20,
+              order: q.nodeOrder,
+            ),
           );
       acc.items.add(PyqItem(paper.number, q.question));
     }
@@ -365,13 +379,16 @@ final bcsPyqIndexProvider = FutureProvider<PyqIndex>((ref) async {
                       nodeId: t.nodeId,
                       syllabusId: t.syllabusId,
                       name: t.name,
+                      part: t.part,
+                      partOrder: t.partOrder,
+                      order: t.order,
                       items: t.items
                         ..sort((a, b) => b.edition.compareTo(a.edition)),
                     ),
                 ]..sort(
-                  (a, b) => b.editions.length != a.editions.length
-                      ? b.editions.length.compareTo(a.editions.length)
-                      : b.questions.compareTo(a.questions),
+                  (a, b) => b.questions != a.questions
+                      ? b.questions.compareTo(a.questions)
+                      : b.editions.length.compareTo(a.editions.length),
                 ),
           ),
       ]..sort(
@@ -390,9 +407,19 @@ class _TopicAcc {
   final int nodeId;
   final int syllabusId;
   final String name;
+  final String part;
+  final int partOrder;
+  final int order;
   final List<PyqItem> items = [];
 
-  _TopicAcc(this.nodeId, this.syllabusId, this.name);
+  _TopicAcc(
+    this.nodeId,
+    this.syllabusId,
+    this.name, {
+    required this.part,
+    required this.partOrder,
+    required this.order,
+  });
 }
 
 /// The marks each subject carried under the syllabus BCS papers were

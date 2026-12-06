@@ -20,9 +20,12 @@ const _badges = ['ক', 'খ', 'গ', 'ঘ', 'ঙ', 'চ'];
 /// mixes the new words with the reviews that are due, and each answer moves
 /// the word through the Leitner boxes on the server. The quiz carries its
 /// answer, so feedback is instant; an answer that fails to send is kept and
-/// can be sent again at the end.
+/// can be sent again at the end. With [deck] the session holds only that
+/// deck's words (picked from the library); empty means the daily session.
 class VocabSessionScreen extends ConsumerStatefulWidget {
-  const VocabSessionScreen({super.key});
+  final String deck;
+
+  const VocabSessionScreen({this.deck = '', super.key});
 
   @override
   ConsumerState<VocabSessionScreen> createState() => _VocabSessionScreenState();
@@ -54,7 +57,10 @@ class _VocabSessionScreenState extends ConsumerState<VocabSessionScreen> {
 
   @override
   void dispose() {
-    if (_results.isNotEmpty) _container?.invalidate(vocabSummaryProvider);
+    if (_results.isNotEmpty) {
+      _container?.invalidate(vocabSummaryProvider);
+      _container?.invalidate(vocabWordsProvider);
+    }
     super.dispose();
   }
 
@@ -138,12 +144,19 @@ class _VocabSessionScreenState extends ConsumerState<VocabSessionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final async = ref.watch(vocabSessionProvider);
+    final async = ref.watch(vocabSessionProvider(widget.deck));
     final loaded = async.value;
     if (loaded != null && _phase == null) _start(loaded);
     return Scaffold(
       backgroundColor: AppColors.canvas,
-      appBar: DsHeader(title: 'শব্দভান্ডার', subtitle: _subtitle()),
+      appBar: DsHeader(
+        title: widget.deck.isEmpty
+            ? 'শব্দভান্ডার'
+            : vocabDeckLabel(widget.deck),
+        subtitle:
+            _subtitle() ??
+            (widget.deck.isEmpty ? null : 'শুধু এই সংগ্রহের শব্দ'),
+      ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => Center(
@@ -157,7 +170,8 @@ class _VocabSessionScreenState extends ConsumerState<VocabSessionScreen> {
               const SizedBox(height: 12),
               DsButton(
                 label: 'আবার চেষ্টা করো',
-                onPressed: () => ref.invalidate(vocabSessionProvider),
+                onPressed: () =>
+                    ref.invalidate(vocabSessionProvider(widget.deck)),
               ),
             ],
           ),
@@ -191,7 +205,7 @@ class _VocabSessionScreenState extends ConsumerState<VocabSessionScreen> {
         Expanded(
           child: DsPage(
             children: [
-              _WordCard(
+              VocabWordCard(
                 card: card,
                 deep: _deep,
                 onDeep: () => setState(() => _deep = true),
@@ -339,9 +353,16 @@ class _VocabSessionScreenState extends ConsumerState<VocabSessionScreen> {
             ),
           ),
         DsButton(label: 'শেষ করো', onPressed: () => context.pop()),
+        DsButton.secondary(
+          label: 'সব শব্দ দেখো',
+          onPressed: () => context.pushReplacement(_libraryPath()),
+        ),
       ],
     );
   }
+
+  String _libraryPath() =>
+      widget.deck.isEmpty ? '/vocab/words' : '/vocab/words?deck=${widget.deck}';
 
   Widget _nothingToday(VocabSummary summary) {
     return Center(
@@ -351,7 +372,9 @@ class _VocabSessionScreenState extends ConsumerState<VocabSessionScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'আজ কোনো শব্দ বাকি নেই',
+              widget.deck.isEmpty
+                  ? 'আজ কোনো শব্দ বাকি নেই'
+                  : 'এই সংগ্রহে এখন কোনো শব্দ বাকি নেই',
               style: dsText(18, weight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
@@ -364,6 +387,11 @@ class _VocabSessionScreenState extends ConsumerState<VocabSessionScreen> {
             ),
             const SizedBox(height: 16),
             DsButton(label: 'ফিরে যাও', onPressed: () => context.pop()),
+            const SizedBox(height: 8),
+            DsButton.secondary(
+              label: 'সব শব্দ দেখো',
+              onPressed: () => context.pushReplacement(_libraryPath()),
+            ),
           ],
         ),
       ),
@@ -386,7 +414,11 @@ class _BottomBar extends StatelessWidget {
         border: Border(top: BorderSide(color: AppColors.line)),
       ),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: SafeArea(top: false, child: child),
+      // Full width: DsButton otherwise shrinks to its label here.
+      child: SafeArea(
+        top: false,
+        child: SizedBox(width: double.infinity, child: child),
+      ),
     );
   }
 }
@@ -463,19 +495,20 @@ class _Block extends StatelessWidget {
   }
 }
 
-/// The card a new word is learned from. Layer 1 (meaning, picture, memory
+/// The card a new word is learned from (also the library's word page). Layer 1 (meaning, picture, memory
 /// hook, example) shows at once; layer 2 (root, story) and layer 3 (look-
 /// alike words, the BCS trap) open on request, or by themselves for a word
 /// that keeps being missed.
-class _WordCard extends StatelessWidget {
+class VocabWordCard extends StatelessWidget {
   final VocabCard card;
   final bool deep;
   final VoidCallback onDeep;
 
-  const _WordCard({
+  const VocabWordCard({
     required this.card,
     required this.deep,
     required this.onDeep,
+    super.key,
   });
 
   @override

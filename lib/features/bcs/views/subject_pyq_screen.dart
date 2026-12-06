@@ -110,6 +110,10 @@ class _SubjectPyqScreenState extends ConsumerState<SubjectPyqScreen> {
                 _TopicList(
                   topics: topics,
                   totalPapers: _paperCount(full, _filter),
+                  maxQuestions: topics.fold(
+                    0,
+                    (m, t) => t.questions > m ? t.questions : m,
+                  ),
                   filter: _filter,
                 ),
               ],
@@ -147,8 +151,12 @@ class _SubjectPyqScreenState extends ConsumerState<SubjectPyqScreen> {
   }
 }
 
-/// One subject's topics, most frequent first. A topic opens
-/// [PyqTopicQuestionsScreen] with the same filter.
+/// How a subject's topics are ordered.
+enum PyqSort { questions, recent, syllabus }
+
+/// One subject's topics, split by syllabus part (ব্যাকরণ, সাহিত্য ...) and
+/// ordered by [PyqSort]. A topic opens [PyqTopicQuestionsScreen] with the
+/// same filter; the chart card opens [PyqChartScreen].
 class PyqSubjectScreen extends ConsumerStatefulWidget {
   final String subject;
   final Set<int> initialFilter;
@@ -166,6 +174,10 @@ class PyqSubjectScreen extends ConsumerStatefulWidget {
 class _PyqSubjectScreenState extends ConsumerState<PyqSubjectScreen> {
   String _query = '';
   late Set<int> _filter = widget.initialFilter;
+
+  /// The part chip; empty means every part.
+  String _part = '';
+  PyqSort _sort = PyqSort.questions;
 
   @override
   Widget build(BuildContext context) {
@@ -188,14 +200,42 @@ class _PyqSubjectScreenState extends ConsumerState<PyqSubjectScreen> {
   }
 
   Widget _page(BuildContext context, PyqIndex full) {
+    final fullSubject = full.subjects.firstWhere(
+      (s) => s.label == widget.subject,
+    );
     final subject = full
         .only(_filter)
         .subjects
         .where((s) => s.label == widget.subject)
         .firstOrNull;
-    final all = subject?.topics ?? const <PyqTopic>[];
+    final parts = fullSubject.parts;
+    final part = parts.contains(_part) ? _part : '';
+
+    final scope = _filter.isEmpty ? full.editions : (_filter.toList()..sort());
+    final recent = pyqChunks(scope).lastOrNull ?? const <int>[];
     final q = _query.toLowerCase();
-    final topics = q.isEmpty ? all : all.where((t) => _matches(t, q)).toList();
+    final all = [
+      for (final t in subject?.topics ?? const <PyqTopic>[])
+        if (part.isEmpty || t.part == part)
+          if (q.isEmpty || _matches(t, q)) t,
+    ];
+    _sortTopics(all, _sort, recent);
+
+    // Every part gets its own heading when no part chip is picked.
+    final groups = <(String, List<PyqTopic>)>[
+      if (part.isNotEmpty || parts.length < 2)
+        ('', all)
+      else
+        for (final p in [...parts, ''])
+          (p, all.where((t) => t.part == p).toList()),
+    ].where((g) => g.$2.isNotEmpty).toList();
+
+    final questions = all.fold<int>(0, (sum, t) => sum + t.questions);
+    final maxQuestions = all.fold<int>(
+      0,
+      (m, t) => t.questions > m ? t.questions : m,
+    );
+    final papers = scope.length;
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
@@ -218,35 +258,182 @@ class _PyqSubjectScreenState extends ConsumerState<PyqSubjectScreen> {
             child: DsPage(
               children: [
                 if (_filter.isNotEmpty) _PracticeCard(filter: _filter),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${bn(all.length)}টি টপিক · '
-                        '${bn(subject?.questions ?? 0)} প্রশ্ন',
-                        style: dsText(
-                          13,
-                          weight: FontWeight.w600,
-                          color: AppColors.ink2,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      'সাজানো: বেশি এসেছে আগে',
-                      style: dsText(12, color: AppColors.muted),
-                    ),
-                  ],
+                _ChartLink(
+                  onTap: () => context.push(
+                    '/bcs/pyq/chart?name=${Uri.encodeComponent(widget.subject)}'
+                    '${part.isEmpty ? '' : '&part=${Uri.encodeComponent(part)}'}',
+                  ),
                 ),
-                if (topics.isEmpty)
+                if (parts.length > 1)
+                  _PartChips(
+                    parts: parts,
+                    value: part,
+                    onChanged: (p) => setState(() => _part = p),
+                  ),
+                DsSegmented<PyqSort>(
+                  items: [
+                    (PyqSort.questions, 'বেশি প্রশ্ন আগে', null),
+                    (
+                      PyqSort.recent,
+                      recent.length > 1
+                          ? 'সাম্প্রতিক (${chunkLabel(recent)})'
+                          : 'সাম্প্রতিক',
+                      null,
+                    ),
+                    (PyqSort.syllabus, 'সিলেবাস ক্রমে', null),
+                  ],
+                  value: _sort,
+                  fontSize: 12,
+                  onChanged: (v) => setState(() => _sort = v),
+                ),
+                Text(
+                  '${bn(all.length)}টি টপিক · ${bn(questions)} প্রশ্ন · '
+                  '${bn(papers)}টি বিসিএস',
+                  style: dsText(
+                    13,
+                    weight: FontWeight.w600,
+                    color: AppColors.ink2,
+                  ),
+                ),
+                if (all.isEmpty)
                   const _NothingFound()
                 else
-                  _TopicList(
-                    topics: topics,
-                    totalPapers: _paperCount(full, _filter),
-                    filter: _filter,
-                  ),
+                  for (final (name, topics) in groups) ...[
+                    if (groups.length > 1 || name.isNotEmpty)
+                      _PartHeading(
+                        name: name.isEmpty ? 'অন্যান্য' : name,
+                        topics: topics,
+                      ),
+                    _TopicList(
+                      topics: topics,
+                      totalPapers: papers,
+                      maxQuestions: maxQuestions,
+                      recent: _sort == PyqSort.recent ? recent : const [],
+                      filter: _filter,
+                    ),
+                  ],
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Orders [topics] in place by [sort]. Ties fall back to more questions,
+/// then syllabus order.
+void _sortTopics(List<PyqTopic> topics, PyqSort sort, List<int> recent) {
+  int syllabus(PyqTopic a, PyqTopic b) => a.partOrder != b.partOrder
+      ? a.partOrder.compareTo(b.partOrder)
+      : a.order != b.order
+      ? a.order.compareTo(b.order)
+      : a.name.compareTo(b.name);
+  int byQuestions(PyqTopic a, PyqTopic b) => b.questions != a.questions
+      ? b.questions.compareTo(a.questions)
+      : syllabus(a, b);
+  topics.sort(switch (sort) {
+    PyqSort.questions => byQuestions,
+    PyqSort.syllabus => syllabus,
+    PyqSort.recent => (a, b) {
+      final d = b.countIn(recent).compareTo(a.countIn(recent));
+      return d != 0 ? d : byQuestions(a, b);
+    },
+  });
+}
+
+/// Opens the topic × BCS chart.
+class _ChartLink extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _ChartLink({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return DsCard(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      child: Row(
+        children: [
+          const IconSquare(LucideIcons.table2, size: 38),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('টপিক চার্ট', style: dsText(15, weight: FontWeight.w700)),
+                Text(
+                  'কোন বিসিএস-এ কোন টপিক থেকে কয়টা এসেছে, এক নজরে',
+                  style: dsText(12, color: AppColors.muted),
+                ),
+              ],
+            ),
+          ),
+          const Icon(
+            LucideIcons.chevronRight,
+            size: 18,
+            color: AppColors.muted,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "সব" plus one chip per syllabus part, scrolling sideways.
+class _PartChips extends StatelessWidget {
+  final List<String> parts;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  const _PartChips({
+    required this.parts,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (i, p) in ['', ...parts].indexed) ...[
+            if (i > 0) const SizedBox(width: 6),
+            DsChip(
+              label: p.isEmpty ? 'সব অংশ' : p,
+              selected: value == p,
+              height: 34,
+              onTap: () => onChanged(p),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A part's name and totals above its topics.
+class _PartHeading extends StatelessWidget {
+  final String name;
+  final List<PyqTopic> topics;
+
+  const _PartHeading({required this.name, required this.topics});
+
+  @override
+  Widget build(BuildContext context) {
+    final questions = topics.fold<int>(0, (sum, t) => sum + t.questions);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Text(name, style: dsText(16, weight: FontWeight.w700)),
+          ),
+          Text(
+            '${bn(topics.length)}টি টপিক · ${bn(questions)} প্রশ্ন',
+            style: dsText(12, color: AppColors.muted),
           ),
         ],
       ),
@@ -513,8 +700,10 @@ int _paperCount(PyqIndex full, Set<int> filter) =>
 
 String _filterLabel(Set<int> filter) {
   final sorted = filter.toList()..sort((a, b) => b - a);
-  return sorted.length == 1
-      ? editionName(sorted.first)
+  if (sorted.length == 1) return editionName(sorted.first);
+  final contiguous = sorted.first - sorted.last == sorted.length - 1;
+  return contiguous
+      ? '${bn(sorted.last)}–${bnOrdinal(sorted.first)} বিসিএস'
       : '${sorted.map(bn).join(', ')}তম বিসিএস';
 }
 
@@ -685,11 +874,16 @@ Future<Set<int>?> _showFilterSheet(
     context: context,
     backgroundColor: AppColors.paper,
     showDragHandle: true,
+    // Lets a long edition list take most of the screen and scroll.
+    isScrollControlled: true,
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+    ),
     builder: (_) => _FilterSheet(editions: editions, current: current),
   );
 }
 
-/// Tapping a BCS applies it at once and closes the sheet.
+/// Tapping a BCS, or a run of BCS, applies it at once and closes the sheet.
 class _FilterSheet extends StatelessWidget {
   final List<int> editions;
   final Set<int> current;
@@ -699,8 +893,11 @@ class _FilterSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void pick(Set<int> f) => Navigator.of(context).pop(f);
+    final chunks = pyqChunks(editions).reversed.toList();
+    bool isCurrent(List<int> run) =>
+        current.length == run.length && current.containsAll(run);
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -711,15 +908,46 @@ class _FilterSheet extends StatelessWidget {
               style: dsText(17, weight: FontWeight.w700),
             ),
             const SizedBox(height: 14),
+            DsChip(
+              label: 'সব বিসিএস',
+              selected: current.isEmpty,
+              onTap: () => pick(const {}),
+            ),
+            if (chunks.length > 1) ...[
+              const SizedBox(height: 16),
+              Text(
+                'কয়েকটা একসাথে',
+                style: dsText(
+                  13,
+                  weight: FontWeight.w600,
+                  color: AppColors.ink2,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final run in chunks)
+                    if (run.length > 1)
+                      DsChip(
+                        label: '${chunkLabel(run)} বিসিএস',
+                        selected: isCurrent(run),
+                        onTap: () => pick(run.toSet()),
+                      ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 16),
+            Text(
+              'একটা বিসিএস',
+              style: dsText(13, weight: FontWeight.w600, color: AppColors.ink2),
+            ),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                DsChip(
-                  label: 'সব বিসিএস',
-                  selected: current.isEmpty,
-                  onTap: () => pick(const {}),
-                ),
                 for (final n in editions.reversed)
                   DsChip(
                     label: editionName(n),
@@ -734,6 +962,10 @@ class _FilterSheet extends StatelessWidget {
     );
   }
 }
+
+/// "৪৭–৫০" for a run of editions, or "৫০তম" for one.
+String chunkLabel(List<int> run) =>
+    run.length == 1 ? bnOrdinal(run.first) : '${bn(run.first)}–${bn(run.last)}';
 
 class _SubjectCard extends StatelessWidget {
   final PyqSubject subject;
@@ -772,12 +1004,18 @@ class _SubjectCard extends StatelessWidget {
 class _TopicList extends StatelessWidget {
   final List<PyqTopic> topics;
   final int totalPapers;
+  final int maxQuestions;
+
+  /// When set, each row also says how many came in these editions.
+  final List<int> recent;
   final Set<int> filter;
 
   const _TopicList({
     required this.topics,
     required this.totalPapers,
+    required this.maxQuestions,
     required this.filter,
+    this.recent = const [],
   });
 
   @override
@@ -788,17 +1026,21 @@ class _TopicList extends StatelessWidget {
           _TopicRow(
             topic: topic,
             totalPapers: totalPapers,
-            onTap: () => context.push(
-              '/bcs/pyq/topic?syllabus=${topic.syllabusId}'
-              '&node=${topic.nodeId}'
-              '&title=${Uri.encodeComponent(topic.name)}'
-              '${_filterQuery(filter)}',
-            ),
+            maxQuestions: maxQuestions,
+            recent: recent,
+            onTap: () => context.push(pyqTopicPath(topic, filter)),
           ),
       ],
     );
   }
 }
+
+/// The route of [topic]'s questions, limited to [filter].
+String pyqTopicPath(PyqTopic topic, Set<int> filter) =>
+    '/bcs/pyq/topic?syllabus=${topic.syllabusId}'
+    '&node=${topic.nodeId}'
+    '&title=${Uri.encodeComponent(topic.name)}'
+    '${_filterQuery(filter)}';
 
 /// Shown at the top of the list when a BCS filter is on: one row per
 /// filtered edition that opens its full-paper practice.
@@ -876,24 +1118,41 @@ class _PracticeCard extends StatelessWidget {
   }
 }
 
+/// A topic: its name, how often it came and in how many BCS, with a bar
+/// sized against the biggest topic in the list and the question count on
+/// the right.
 class _TopicRow extends StatelessWidget {
   final PyqTopic topic;
   final int totalPapers;
+  final int maxQuestions;
+  final List<int> recent;
   final VoidCallback onTap;
 
   const _TopicRow({
     required this.topic,
     required this.totalPapers,
+    required this.maxQuestions,
+    required this.recent,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final everyPaper = totalPapers > 1 && topic.editions.length == totalPapers;
+    final appeared = topic.editions.length;
+    final everyPaper = totalPapers > 1 && appeared == totalPapers;
+    final details = [
+      everyPaper
+          ? 'প্রতিটা বিসিএস-এ'
+          : '${bn(appeared)}/${bn(totalPapers)} বিসিএস-এ',
+      if (totalPapers > 1) 'গড়ে ${_perPaper(topic.questions, totalPapers)}টি',
+      if (recent.length > 1)
+        '${chunkLabel(recent)}: ${bn(topic.countIn(recent))}টি',
+    ];
+    final share = maxQuestions == 0 ? 0.0 : topic.questions / maxQuestions;
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        padding: const EdgeInsets.fromLTRB(14, 11, 8, 11),
         child: Row(
           children: [
             Expanded(
@@ -901,31 +1160,41 @@ class _TopicRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(topic.name, style: dsText(15, weight: FontWeight.w600)),
+                  const SizedBox(height: 2),
                   Text(
-                    everyPaper
-                        ? '${bn(topic.questions)} প্রশ্ন · প্রতিটা প্রশ্নপত্রে এসেছে'
-                        : '${bn(topic.questions)} প্রশ্ন · ${bn(topic.editions.length)}টি বিসিএস-এ',
+                    details.join(' · '),
                     style: dsText(12, color: AppColors.muted),
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: share,
+                      minHeight: 4,
+                      backgroundColor: AppColors.sunken,
+                      color: AppColors.brand,
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 96),
-              child: Text(
-                topic.editions.map(bn).join(', '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: dsText(
-                  12,
-                  weight: FontWeight.w600,
-                  color: AppColors.brand,
-                ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 40,
+              child: Column(
+                children: [
+                  Text(
+                    bn(topic.questions),
+                    style: dsText(
+                      18,
+                      weight: FontWeight.w700,
+                      color: AppColors.brand,
+                    ),
+                  ),
+                  Text('প্রশ্ন', style: dsText(11, color: AppColors.muted)),
+                ],
               ),
             ),
-            const SizedBox(width: 4),
             const Icon(
               LucideIcons.chevronRight,
               size: 16,
@@ -936,6 +1205,15 @@ class _TopicRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Questions per paper, to one decimal place, in Bangla digits ("২.৫").
+String _perPaper(int questions, int papers) {
+  final v = questions / papers;
+  final text = v == v.roundToDouble()
+      ? v.round().toString()
+      : v.toStringAsFixed(1);
+  return bn(text);
 }
 
 /// Pinned under a topic's questions: start practising them.

@@ -12,14 +12,25 @@ class VocabApiService {
 
   /// Today's session: due reviews, then up to [newWords] new words (the
   /// learner's setting when null; the server brings only one when many
-  /// reviews are waiting).
-  Future<VocabSession> getSession({int? newWords}) async {
+  /// reviews are waiting). With [deck], only that deck's words.
+  Future<VocabSession> getSession({int? newWords, String? deck}) async {
     return VocabSession.fromJson(
       await _api.getApiJson(
         '/v1/vocab/session',
-        query: {'new': ?newWords?.toString()},
+        query: {
+          'new': ?newWords?.toString(),
+          if (deck != null && deck.isNotEmpty) 'deck': deck,
+        },
       ),
     );
+  }
+
+  /// Every published word with the learner's state, in deck order.
+  Future<List<VocabWord>> getWords() async {
+    final json = await _api.getApiJson('/v1/vocab/words');
+    return ((json as Map)['words'] as List? ?? const [])
+        .map(VocabWord.fromJson)
+        .toList();
   }
 
   Future<VocabSummary> answer(
